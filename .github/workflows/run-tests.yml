@@ -1,0 +1,111 @@
+name: Wikipedia Android Tests CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:  # Позволяет запускать вручную
+
+jobs:
+  test-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '11'
+          cache: maven
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-30
+            build-tools;30.0.3
+            system-images;android-30;google_apis;x86_64
+            cmdline-tools;latest
+          ndk: none
+
+      - name: Create and start Android Emulator
+        run: |
+          echo "no" | avdmanager create avd \
+            --name "Pixel_4_API_30" \
+            --package "system-images;android-30;google_apis;x86_64" \
+            --device "pixel_4"
+          emulator -avd Pixel_4_API_30 -no-audio -no-window -gpu swiftshader_indirect &
+          adb wait-for-device
+          echo "Waiting for emulator to be ready..."
+          sleep 60
+          adb shell input keyevent 82
+          adb devices
+
+      - name: Install Appium
+        run: |
+          npm install -g appium@2.12.2
+          npm install -g @appium/doctor
+          appium-doctor --android
+          appium --version
+
+      - name: Download Wikipedia APK
+        run: |
+          wget -O wikipedia.apk https://github.com/wikimedia/apps-android-wikipedia/releases/download/latest/app-alpha-universal-release.apk || echo "Failed to download APK, will use installed app"
+
+      - name: Install APK on emulator
+        run: |
+          if [ -f wikipedia.apk ]; then
+            adb install wikipedia.apk || echo "APK installation failed, may be already installed"
+          else
+            echo "APK not found, using pre-installed app"
+          fi
+
+      - name: Start Appium server
+        run: |
+          appium --port 4723 --log-level debug --allow-insecure chromedriver_autodownload &
+          APPIUM_PID=$!
+          echo "APPIUM_PID=$APPIUM_PID" >> $GITHUB_ENV
+          sleep 10
+          curl -f http://127.0.0.1:4723/status || echo "Appium server not responding"
+
+      - name: Run tests with Maven
+        run: |
+          mvn clean test -DsuiteXmlFile=src/test/resources/testng.xml
+
+      - name: Generate Allure report
+        if: always()
+        run: |
+          mvn allure:report
+          ls -la target/allure-results/ || echo "No allure results found"
+
+      - name: Upload Allure results as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results
+          path: target/allure-results/
+          retention-days: 7
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            target/surefire-reports/
+            target/allure-report/
+          retention-days: 7
+
+      - name: Stop Appium server
+        if: always()
+        run: |
+          kill $APPIUM_PID 2>/dev/null || true
+
+      - name: Stop Android emulator
+        if: always()
+        run: |
+          adb emu kill 2>/dev/null || true

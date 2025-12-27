@@ -1,0 +1,45 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="Wikipedia Tests" verbose="2">
+
+    <test name="Smoke Tests">
+        <classes>
+            <class name="com.wikipedia.tests.SmokeTest">
+                <methods>
+                    <include name="testAppLaunch"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+
+    <test name="Connection Tests">
+        <classes>
+            <class name="com.wikipedia.tests.SimpleConnectionTest">
+                <methods>
+                    <include name="testConnectionAndSkip"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+
+    <test name="Основные тесты поиска">
+        <classes>
+            <class name="com.wikipedia.tests.SearchTest">
+                <methods>
+                    <include name="testArticleSearch"/>
+                    <include name="testSequentialArticleSearch"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+
+    <test name="Тест смены языка">
+        <classes>
+            <class name="com.wikipedia.tests.LanguageChangeTest">
+                <methods>
+                    <include name="testAddRussianLanguageAndConfigure"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+
+</suite>
